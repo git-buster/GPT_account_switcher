@@ -288,6 +288,15 @@ namespace DesktopAccounts {
             var sandboxGroup = new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid, null);
             var repairFolder = new DirectoryInfo(Path.Combine(root, "sandbox-grant-fixture"));
             var repairStore = new PrivateStore(repairFolder.FullName);
+            // Elevated Windows runners can create directories owned by Administrators.
+            // This fixture represents a store owned by the signed-in user.
+            using (var identity = WindowsIdentity.GetCurrent()) {
+                var owner = repairFolder.GetAccessControl(AccessControlSections.Owner);
+                if (!identity.User.Equals(owner.GetOwner(typeof(SecurityIdentifier)))) {
+                    owner.SetOwner(identity.User);
+                    repairFolder.SetAccessControl(owner);
+                }
+            }
             var repairState = repairStore.Load();
             repairState.Accounts.Add(new Profile { Id = "A", Name = "Fictional restored account" });
             repairState.Language = "zh-Hans";
@@ -307,6 +316,7 @@ namespace DesktopAccounts {
             repairFolder.SetAccessControl(readGrantAcl);
             var repairStartup = StartupStorage.Open(repairStore.Root, repairFallback, sandboxGroup);
             check("a matching sandbox read grant offers repair from the independent recovery workspace", repairStartup.Repair != null && repairStartup.Problem == "storageSandboxGrant" && repairStartup.Store.Root == repairFallback && repairStartup.Settings.Accounts.Count == 1);
+            if (repairStartup.Repair == null) return;
 
             File.WriteAllText(repairAccounts, "fictional invalid encrypted settings");
             bool invalidRepairRejected = false;
