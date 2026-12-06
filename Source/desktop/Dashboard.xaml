@@ -13,7 +13,18 @@
       <ScrollViewer x:Name="AccountList" Grid.Row="1" MaxHeight="220" VerticalAlignment="Top" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel x:Name="Cards"/></ScrollViewer>
       <StackPanel Grid.Row="2">
       <Border Height="1" Background="#EDF0F4" Margin="8,6,8,5"/>
-      <StackPanel x:Name="Actions" TextElement.FontSize="13.5"><Button x:Name="Add" Content="＋  Add account"/><Button x:Name="RefreshAll" Content="↻  Refresh all usage"/><Button x:Name="OpenCurrent" Content="↗  Open ChatGPT"/><Button x:Name="OrganizeHistory" Content="⇄  Organize local history"/><Button x:Name="Settings" Content="⚙  Accounts &amp; settings"/><Button x:Name="Exit" Content="⏻  Quit GPT Switcher"/></StackPanel>
+      <StackPanel x:Name="Actions" TextElement.FontSize="13.5">
+        <Button x:Name="Add" Content="＋  Add account"/>
+        <Button x:Name="RefreshAll" Content="↻  Refresh all usage"/>
+        <Grid>
+          <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+          <Button x:Name="OpenCurrent" Content="↗  Open ChatGPT"/>
+          <Button x:Name="CloseClients" Grid.Column="1" Content="⊘  Close all GPT apps"/>
+        </Grid>
+        <Button x:Name="OrganizeHistory" Content="⇄  Organize local history"/>
+        <Button x:Name="Settings" Content="⚙  Accounts &amp; settings"/>
+        <Button x:Name="Exit" Content="⏻  Quit GPT Switcher"/>
+      </StackPanel>
       <TextBlock x:Name="Status" Visibility="Collapsed" FontSize="10" Foreground="#5E7EAD" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="32" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" Margin="8,4,8,0"/>
       <Grid Margin="8,6,8,0"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
         <TextBlock x:Name="AuthorCredit" FontSize="10.5" Foreground="#8496AF" TextWrapping="NoWrap" Padding="0,1,8,2"/>

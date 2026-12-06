@@ -1,6 +1,6 @@
 # Historique local commun
 
-GPT Switcher 0.6.24 · Auteur : git-buster
+GPT Switcher 0.6.26 · Auteur : git-buster
 
 Nécessite Windows 10/11, .NET Framework 4.8 et un client officiel complet compatible, avec son outil Codex officiel. L’historique commun nécessite un disque local adapté, généralement NTFS. Les clients incompatibles sont refusés lors de la vérification.
 
@@ -24,6 +24,8 @@ La version portable s’exécute après extraction du ZIP ; conservez le fichier
 
 Une seule installation complète du client officiel compatible suffit. Ajoutez chaque compte, nommez-le, puis connectez-vous dans sa fenêtre officielle. Garder les applications ouvertes permet plusieurs comptes en parallèle ; sélectionner un compte déjà actif restaure sa fenêtre. Les deux boutons de souris ouvrent le même panneau de notification.
 
+Attendez la fin des tâches importantes, puis choisissez **Fermer tous les GPT** à côté de **Ouvrir ChatGPT**. Le bouton ferme immédiatement les clients officiels ChatGPT/Codex vérifiés et leurs processus auxiliaires vérifiés dans la session Windows en cours. Les tâches en cours sont interrompues. Le switcher reste ouvert.
+
 Le premier chemin détecté est enregistré. Vous pouvez sélectionner l’exécutable officiel ou un raccourci compatible. **Après une mise à jour ou un déplacement, utilisez Détection automatique puis Enregistrer si le client ne s’ouvre plus.**
 
 ## Quotas et langues
@@ -43,6 +45,8 @@ La réparation et la désinstallation MSI utilisent un module intégré au paque
 ## Récupération et désinstallation
 
 Si les paramètres d’origine sont inaccessibles, le panneau s’ouvre en mode de récupération. Cliquez sur l’avis pour connaître la cause. Si possible, un espace privé indépendant permet d’ajouter des comptes et de se reconnecter ; son historique est indépendant et l’organisation est désactivée. Corrigez l’accès puis redémarrez la version actuelle. Le mode administrateur ne corrige pas un format de paramètres incompatible.
+
+Si **Réparer les accès** s’affiche, choisissez cette option pour retirer l’accès en lecture supplémentaire du groupe du bac à sable Codex et recharger vos comptes d’origine dans le panneau actuel. Cette réparation fonctionne hors ligne.
 
 Pour le MSI, utilisez **Démarrer → Uninstall GPT Switcher**, ou **Paramètres Windows → Applications → GPT Switcher → Désinstaller**. La désinstallation ferme le switcher et retire ses fichiers, guides, raccourcis et entrée de démarrage. Attendez la fin d’une organisation avant de désinstaller. Le client officiel, les connexions et l’historique de travail sont conservés. Pour la version portable, quittez le programme et supprimez son dossier.
 

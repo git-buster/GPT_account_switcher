@@ -1,6 +1,6 @@
 # GPT Switcher for Windows
 
-Author: **git-buster** · Version: **0.6.24** · MIT License
+Author: **git-buster** · Version: **0.6.26** · MIT License
 
 [English](Source/docs/USAGE.md) · [简体中文](Source/docs/README.zh-Hans.md) · [繁體中文](Source/docs/README.zh-Hant.md) · [Français](Source/docs/README.fr.md) · [日本語](Source/docs/README.ja.md)
 
@@ -8,15 +8,13 @@ A compact Windows tray panel for multiple official ChatGPT accounts, Work/Codex 
 
 <img src="Source/docs/images/panel-en.png" width="350" alt="GPT Switcher panel with fictional accounts">
 
-## Download
+## Packages
 
-| Edition | Download | Getting started |
+| Edition | Files | Getting started |
 | --- | --- | --- |
-| Portable | [Portable ZIP](https://github.com/git-buster/GPT_account_switcher/releases/download/v0.6.24/ChatGPTDesktopSwitcher-0.6.24.zip) | Extract the entire ZIP and double-click `ChatGPTAccountSwitcher.exe`. Keep the accompanying configuration file beside it. |
-| Installer | [Windows MSI](https://github.com/git-buster/GPT_account_switcher/releases/download/v0.6.24/ChatGPTDesktopSwitcher-0.6.24-Setup.msi) | Double-click to install for your Windows user. Desktop and Start menu shortcuts are created. |
-| Source | [Source ZIP](https://github.com/git-buster/GPT_account_switcher/releases/download/v0.6.24/ChatGPTDesktopSwitcher-0.6.24-source.zip) | Build instructions are in [Source/README.md](Source/README.md). |
-
-[Release notes and checksums](https://github.com/git-buster/GPT_account_switcher/releases/tag/v0.6.24) · [Portable folder](Portable) · [Installer folder](Installer) · [Source folder](Source)
+| Portable | [Portable folder](Portable) | Double-click `ChatGPTAccountSwitcher.exe`. Keep the accompanying configuration file beside it. |
+| Installer | [Windows MSI](Installer/ChatGPTDesktopSwitcher-0.6.26-Setup.msi) | Double-click to install for your Windows user. Desktop and Start menu shortcuts are created. |
+| Source | [Source folder](Source) | Build instructions are in [Source/README.md](Source/README.md). |
 
 Requires Windows 10/11, .NET Framework 4.8 and one complete supported official ChatGPT/Codex desktop client with its bundled helper. Local history sharing needs a suitable local disk, normally NTFS. You do not need multiple official client installations.
 
@@ -34,6 +32,7 @@ Requires Windows 10/11, .NET Framework 4.8 and one complete supported official C
 
 - Add, rename and open multiple accounts from one compact panel.
 - Restore an existing account window, keep other clients open, or explicitly close supported clients before opening an account.
+- Use **Close all GPT apps** to close the verified clients and their helper processes in the current Windows session.
 - View the returned plan, remaining Work/Codex usage and reset times, with the last successful refresh time at the lower right.
 - Refresh on EXE launch, including re-launching it while running. Opening the tray panel does not refresh. Automatic intervals: 5, 10 or 30 minutes; 1 or 2 hours; Never.
 - Select common or independent local history, and organize local project entries with recovery backups.
@@ -57,7 +56,7 @@ New empty accounts attach automatically when sharing is enabled. Accounts with e
 - **Uninstall:** use **Start → Uninstall GPT Switcher**, **Windows Settings → Apps**, or **Uninstall** in the same version's MSI. It removes the switcher's installed program, guides, shortcuts and its own startup entry. Official clients, sign-ins, projects and history are retained. Finish history organization before uninstalling.
 - **Portable removal:** exit the switcher, then delete its extracted program folder.
 
-If original settings cannot be opened, the panel remains accessible in recovery mode and explains the problem. History organization is disabled until access is restored. When available, a separate recovery workspace supports new sign-ins. Restart the current version after fixing access.
+If original settings cannot be opened, the panel remains accessible in recovery mode and explains the problem. When **Repair permissions** appears, it can remove the extra Codex sandbox read permission and reload the original accounts in the current panel. A separate recovery workspace may support new sign-ins while you fix other access problems.
 
 [Report an issue](https://github.com/git-buster/GPT_account_switcher/issues/new) · [Security](SECURITY.md) · [License](LICENSE)
 

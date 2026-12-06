@@ -1,6 +1,6 @@
 # Local history sharing
 
-GPT Switcher 0.6.24 · Author: git-buster
+GPT Switcher 0.6.26 · Author: git-buster
 
 Requires Windows 10/11, .NET Framework 4.8 and one complete supported official desktop client, including its official Codex helper. Local history sharing needs a suitable local disk, normally NTFS. An unsupported client is rejected during verification.
 
@@ -23,6 +23,8 @@ Conflicting versions or missing source records stop organization. Originals and 
 Choose the portable ZIP or the MSI installer. The portable EXE needs its accompanying configuration file; the MSI creates desktop and Start menu shortcuts. It installs for the current user. Optional **Start GPT Switcher with Windows** is initially off and can also be changed in settings. Startup opens only the switcher tray icon. Quit any old running switcher before updating.
 
 Only one complete supported official client installation is needed. Use **Add account**, enter a local display name, select the account and sign in through its official window. Choose **Keep apps open** to open an additional account alongside others. Selecting an already-running account restores its window. Either tray mouse button opens the same panel.
+
+When important tasks have finished, choose **Close all GPT apps** beside **Open ChatGPT**. The button immediately closes the verified official ChatGPT/Codex clients and their verified helper processes in this Windows session. Active tasks are interrupted and the switcher stays open.
 
 The first detected client path is saved. You may also choose the official executable or a supported desktop shortcut and save settings. **If opening fails after an official update or move, use Accounts and settings → Auto detect → Save settings.**
 
@@ -47,6 +49,8 @@ MSI repair and uninstall use an embedded maintenance helper, including when the 
 ## Startup recovery and uninstall
 
 If the original account settings cannot be opened, the panel still opens in recovery mode. Click its recovery notice for the reason. When possible, a separate private recovery workspace lets you add accounts and sign in again, with independent history. Organization is disabled there. Restart the current version after fixing access to retry the original workspace. Unsupported settings formats and encryption problems are shown separately from permissions. An older version may reject newer settings even when running as administrator.
+
+If **Repair permissions** appears, choose it to remove the extra Codex sandbox read permission and reload the original accounts in the current panel. This repair works offline.
 
 To uninstall the MSI edition, use **Start → Uninstall GPT Switcher**, or **Windows Settings → Apps → GPT Switcher → Uninstall**. Uninstall closes the switcher, removes the installed program, documentation, shortcuts and its own startup entry. If history organization is running, finish it before uninstalling. Official client installations, account sign-ins and working history are retained. For the portable edition, exit the switcher and remove its program folder.
 

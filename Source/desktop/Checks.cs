@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -7,7 +7,9 @@ using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Text;
+using System.Security.AccessControl;
 using System.Security.Cryptography;
+using System.Security.Principal;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -56,6 +58,7 @@ namespace DesktopAccounts {
                 InstallerSources.CaptureAt(args[2], args[1], item.Product, item.Package); InstallerSources.RegisterAt(args[2], item.Product, item.Package); Console.WriteLine("PASS production retained-source registration for a fictional product."); return;
             }
             if (args.Length == 2 && args[0] == "--verify-running-clients") { Tests.VerifyRunning(args[1]); return; }
+            if (args.Length == 2 && args[0] == "--check-storage-repair") { Tests.RunStorageRepair(args[1]); return; }
             if (args.Length > 1 && args[0] == "--self-test") { Tests.Run(args[1]); return; }
             if (args.Length == 3 && args[0] == "--organize-fictional-history") { Tests.OrganizeFictionalHistory(args[1], args[2]); return; }
             Console.WriteLine("Use --self-test OUTPUT or --render-preview IMAGE [COUNT]. This development checker is separate from the desktop product.");
@@ -280,6 +283,60 @@ namespace DesktopAccounts {
             File.Delete(Path.Combine(links, "GPT Switcher.lnk"));
             File.Delete(newExe);
             check("uninstall removes migrated links even with a missing EXE and preserves other links", SwitcherShortcuts.RemoveIn(links, newExe) == 1 && !File.Exists(oldLink) && File.Exists(customLink));
+        }
+        static void StorageRepairChecks(Action<string, bool> check, string root) {
+            var sandboxGroup = new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid, null);
+            var repairFolder = new DirectoryInfo(Path.Combine(root, "sandbox-grant-fixture"));
+            var repairStore = new PrivateStore(repairFolder.FullName);
+            var repairState = repairStore.Load();
+            repairState.Accounts.Add(new Profile { Id = "A", Name = "Fictional restored account" });
+            repairState.Language = "zh-Hans";
+            repairStore.Save(repairState);
+            string repairAccounts = Path.Combine(repairStore.Root, "accounts.dat");
+            byte[] repairAccountBytes = File.ReadAllBytes(repairAccounts);
+            string repairFallback = Path.Combine(root, "sandbox-recovery-fixture");
+            var privateAcl = repairFolder.GetAccessControl(AccessControlSections.Access);
+            var grantedAcl = repairFolder.GetAccessControl(AccessControlSections.Access);
+            const InheritanceFlags inheritance = InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit;
+            grantedAcl.AddAccessRule(new FileSystemAccessRule(sandboxGroup, FileSystemRights.Modify, inheritance, PropagationFlags.None, AccessControlType.Allow));
+            repairFolder.SetAccessControl(grantedAcl);
+            check("one-click repair rejects grants with write access", StartupStorage.Open(repairStore.Root, repairFallback, sandboxGroup).Repair == null);
+            var readGrantAcl = new DirectorySecurity();
+            readGrantAcl.SetSecurityDescriptorBinaryForm(privateAcl.GetSecurityDescriptorBinaryForm(), AccessControlSections.Access);
+            readGrantAcl.AddAccessRule(new FileSystemAccessRule(sandboxGroup, FileSystemRights.ReadAndExecute, inheritance, PropagationFlags.None, AccessControlType.Allow));
+            repairFolder.SetAccessControl(readGrantAcl);
+            var repairStartup = StartupStorage.Open(repairStore.Root, repairFallback, sandboxGroup);
+            check("a matching sandbox read grant offers repair from the independent recovery workspace", repairStartup.Repair != null && repairStartup.Problem == "storageSandboxGrant" && repairStartup.Store.Root == repairFallback && repairStartup.Settings.Accounts.Count == 1);
+
+            File.WriteAllText(repairAccounts, "fictional invalid encrypted settings");
+            bool invalidRepairRejected = false;
+            try { repairStartup.Repair(); } catch (CryptographicException) { invalidRepairRejected = true; }
+            check("invalid settings prevent repair without changing directory permissions", invalidRepairRejected && StartupStorage.Open(repairStore.Root, repairFallback, sandboxGroup).Repair != null);
+            File.WriteAllBytes(repairAccounts, repairAccountBytes);
+
+            repairStartup.Settings.Language = "zh-Hans";
+            var repairPanel = new Dashboard(repairStartup.Store, repairStartup.Settings, true, storageProblem: repairStartup.Problem) { RepairStorage = repairStartup.Repair };
+            try {
+                repairPanel.Show();
+                var storageNotice = (Button)repairPanel.Window.FindName("StorageNotice");
+                repairPanel.Window.Dispatcher.BeginInvoke(new Action(() => Click(storageNotice)));
+                PumpUntil(() => repairPanel.ActivePage != null, 1500);
+                var repairButton = repairPanel.ActivePage.Footer.Children.OfType<Button>().Single(button => button.Name == "RepairStoragePermissions");
+                check("the recovery page offers a localized one-click repair", (string)repairButton.Content == "一键修复");
+                repairPanel.Window.Dispatcher.BeginInvoke(new Action(() => Click(repairButton)));
+                PumpUntil(() => repairPanel.ActivePage == null, 3000);
+                check("one click clears recovery mode and reloads both original accounts in the same panel", repairPanel.ActivePage == null && storageNotice.Visibility == Visibility.Collapsed && ((TextBlock)repairPanel.Window.FindName("Count")).Text == new UiText("zh-Hans").F("accountCount", 2));
+                var reopened = StartupStorage.Open(repairStore.Root, repairFallback, sandboxGroup);
+                check("repair removes the single grant and keeps both existing settings files and accounts", reopened.Problem == null && reopened.Settings.Accounts.Any(account => account.Id == "A") && File.ReadAllBytes(repairAccounts).SequenceEqual(repairAccountBytes) && repairStartup.Store.Load().Accounts.Count == 1
+                    && repairFolder.GetAccessControl(AccessControlSections.Access).GetSecurityDescriptorSddlForm(AccessControlSections.Access) == privateAcl.GetSecurityDescriptorSddlForm(AccessControlSections.Access));
+            } finally { repairPanel.Window.Close(); }
+        }
+        public static void RunStorageRepair(string output) {
+            var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+            string fixture = Path.Combine(Path.GetFullPath(output), "repair-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(fixture);
+            StorageRepairChecks((name, ok) => { Console.WriteLine((ok ? "PASS " : "FAIL ") + name); if (!ok) Environment.ExitCode = 1; }, fixture);
+            app.Shutdown();
         }
         public static void Run(string output) {
             output = Path.GetFullPath(output);
@@ -676,6 +733,7 @@ namespace DesktopAccounts {
                 check("sidebar refuses an untracked official background process", !ClientLifetime.AccountedFor(new[] { identity(22003, 8, 1234567891, image) }, new[] { otherRoot }, "A", new Dictionary<int, int>()));
                 // Exercise only this development checker's own fictional window. No official client is targeted.
                 var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+                StorageRepairChecks(check, root);
                 var freshnessNow = new DateTimeOffset(2000, 1, 2, 0, 0, 0, TimeSpan.Zero);
                 check("empty, malformed and zone-less quota times cannot fabricate freshness", !QuotaFreshness.Latest(new[] { null, new Snapshot { UpdatedAtUtc = "invalid" }, new Snapshot { UpdatedAtUtc = "2000-01-01T16:00:00" } }, freshnessNow).HasValue);
                 var earlierQuota = new Snapshot { UpdatedAtUtc = "2000-01-01T14:00:00Z" };
@@ -955,6 +1013,32 @@ namespace DesktopAccounts {
                     failingMaintenance.SetException(new IOException("fictional organization failure")); pump();
                     check("failed organization also retains a visible usable panel", failedMaintenancePanel.Window.IsVisible && ((Button)failedMaintenancePanel.Window.FindName("Settings")).IsEnabled && ((TextBlock)failedMaintenancePanel.Window.FindName("Status")).Text == new UiText("en")["historyFailed"]);
                 } finally { failedMaintenancePanel.Window.Close(); }
+                var closeCompletion = new TaskCompletionSource<bool>();
+                int closeRequests = 0;
+                var closePanel = new Dashboard(null, PreviewSettings(), true) {
+                    PreviewCloseClients = () => { closeRequests++; return closeCompletion.Task; }
+                };
+                try {
+                    closePanel.SetLanguage("zh-Hans");
+                    closePanel.Show();
+                    var closeButton = (Button)closePanel.Window.FindName("CloseClients");
+                    var closeStatus = (TextBlock)closePanel.Window.FindName("Status");
+                    var closeText = new UiText("zh-Hans");
+                    Click(closeButton); pump();
+                    closePanel.HandleDeactivation();
+                    Click(closeButton); pump();
+                    check("one click starts a single shutdown and keeps the panel visible while busy", closeRequests == 1 && closePanel.ActivePage == null && closePanel.Window.IsVisible && !closeButton.IsEnabled);
+                    closeCompletion.SetResult(true); pump();
+                    check("successful shutdown leaves the switcher open and reports completion", closeButton.IsEnabled && closePanel.Window.IsVisible && closeStatus.Text == closeText["closeClientsComplete"]);
+
+                    closeCompletion = new TaskCompletionSource<bool>();
+                    Click(closeButton); pump(); closeCompletion.SetResult(false); pump();
+                    check("incomplete shutdown reports failure and allows retry", closeRequests == 2 && closeButton.IsEnabled && closeStatus.Text == closeText["closeClientsFailed"]);
+
+                    closeCompletion = new TaskCompletionSource<bool>();
+                    Click(closeButton); pump(); closeCompletion.SetException(new OtherClientInstallationException()); pump();
+                    check("unverified installation has its own shutdown status", closeRequests == 3 && closeButton.IsEnabled && closeStatus.Text == closeText["closeClientsOtherInstallation"]);
+                } finally { closePanel.Window.Close(); }
                 // Both tray buttons reuse one native panel and preserve pending forms.
                 foreach (var choice in UiText.Languages) {
                     var localized = PreviewSettings(); localized.Language = choice.Id; var panel = new Dashboard(null, localized, true);
@@ -962,7 +1046,9 @@ namespace DesktopAccounts {
                         var before = app.Windows.Count; panel.HandleTrayClick(System.Windows.Forms.MouseButtons.Right, new Point(700, 900)); pump();
                         check(choice.Id + " right click opens the compact shared panel", panel.Window.IsVisible && Math.Abs(panel.Window.Width - 350) < 1 && app.Windows.Count == before && panel.Window.ContextMenu == null);
                         var actionLabels = Descendants<Button>((StackPanel)panel.Window.FindName("Actions")).ToArray();
-                        check(choice.Id + " actions use larger readable text and fit the panel", actionLabels.Length == 6 && actionLabels.All(button => button.FontSize >= 13 && button.DesiredSize.Width <= 320));
+                        check(choice.Id + " actions use larger readable text and fit the panel", actionLabels.Length == 7 && actionLabels.All(button => button.FontSize >= 13 && button.DesiredSize.Width <= 320));
+                        var closeClients = (Button)panel.Window.FindName("CloseClients");
+                        check(choice.Id + " close-all action shows a localized label and task interruption tooltip", closeClients.Content.ToString().Contains(new UiText(choice.Id)["closeClients"]) && (string)closeClients.ToolTip == new UiText(choice.Id)["closeAllHint"]);
                         var publicLinks = ((TextBlock)panel.Window.FindName("ProjectLinks")).Inlines.OfType<System.Windows.Documents.Hyperlink>().ToArray();
                         check(choice.Id + " main panel exposes only project and feedback links", publicLinks.Length == 2 && publicLinks.All(link => link.NavigateUri.Scheme == "https" && link.NavigateUri.Host == "github.com" && link.NavigateUri.Query == ""));
                         var authorCredit = (TextBlock)panel.Window.FindName("AuthorCredit");

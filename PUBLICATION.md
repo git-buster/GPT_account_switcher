@@ -1,6 +1,6 @@
 # Public distribution
 
-Version: 0.6.24
+Version: 0.6.26
 Author: git-buster
 
 Source/ contains buildable source. Portable/ contains the runnable Windows program and guides. Installer/ contains the per-user MSI.
@@ -10,7 +10,7 @@ Source/ contains buildable source. Portable/ contains the runnable Windows progr
 - .github/ISSUE_TEMPLATE/bug_report.md
 - .github/workflows/build.yml
 - .gitignore
-- Installer/ChatGPTDesktopSwitcher-0.6.24-Setup.msi
+- Installer/ChatGPTDesktopSwitcher-0.6.26-Setup.msi
 - Installer/LICENSE
 - Installer/README.md
 - Installer/SECURITY.md

@@ -2,7 +2,7 @@
 
 param(
 
-    [ValidatePattern('^\d+\.\d+\.\d+(?:-r\d+)?$')][string]$Version='0.6.24',
+    [ValidatePattern('^\d+\.\d+\.\d+(?:-r\d+)?$')][string]$Version='0.6.26',
     [string]$OutputFolder='GitHub'
 
 )
@@ -313,7 +313,14 @@ if($env:USERNAME){
 
 }
 
-foreach($taskHostValue in $taskHostValues){$taskPatterns+=[regex]::Escape($taskHostValue)}
+foreach($taskHostValue in $taskHostValues){
+    $taskHostPattern=[regex]::Escape($taskHostValue)
+    if($taskHostValue -eq $env:COMPUTERNAME){
+        # Match host names as tokens, including within paths and fully qualified names.
+        $taskHostPattern='(?<![A-Za-z0-9])'+$taskHostPattern+'(?![A-Za-z0-9])'
+    }
+    $taskPatterns+=$taskHostPattern
+}
 
 $taskChecked=0
 

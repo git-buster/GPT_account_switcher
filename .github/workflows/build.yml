@@ -31,12 +31,14 @@ jobs:
       - name: Check synthetic data and launch decisions
         shell: powershell
         run: |
-          & ./dist/SwitcherChecks.exe --self-test ./test-output
+          $testOutput = Join-Path $env:RUNNER_TEMP 'switcher-checks'
+          & ./dist/SwitcherChecks.exe --self-test $testOutput
           $checkExit = $LASTEXITCODE
-          Get-Content ./test-output/results.txt
+          Get-Content (Join-Path $testOutput 'results.txt')
           if ($checkExit -ne 0) {
-            if (Test-Path ./test-output/diagnostic.txt) {
-              $diagnostic = Get-Content ./test-output/diagnostic.txt -Raw
+            $diagnosticPath = Join-Path $testOutput 'diagnostic.txt'
+            if (Test-Path $diagnosticPath) {
+              $diagnostic = Get-Content $diagnosticPath -Raw
               $diagnostic.Replace($PWD.Path, '<synthetic source>').Replace($env:USERPROFILE, '<runner profile>')
             }
             throw 'Synthetic checks failed.'
@@ -44,8 +46,8 @@ jobs:
       - name: Package public files
         shell: powershell
         run: |
-          ./build-installer.ps1
-          python ./validate-installer.py ./release/ChatGPTDesktopSwitcher-0.6.24-Setup.msi --isolated-install
+          $installer = ./build-installer.ps1 | Select-Object -Last 1
+          python ./validate-installer.py $installer --isolated-install
           if ($LASTEXITCODE -ne 0) { throw 'MSI validation failed.' }
           ./package-desktop.ps1
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

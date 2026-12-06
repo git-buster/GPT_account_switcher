@@ -1,5 +1,5 @@
 ﻿[CmdletBinding()]
-param([ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version='0.6.24')
+param([ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version='0.6.26')
 $ErrorActionPreference='Stop'
 $taskRoot=[IO.Path]::GetFullPath($PSScriptRoot)
 $taskStage=Join-Path $taskRoot 'artifacts\installer-build'

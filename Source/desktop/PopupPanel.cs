@@ -82,7 +82,9 @@ namespace DesktopAccounts {
         }
     }
     public sealed class Dashboard {
-        readonly PrivateStore store; readonly Settings settings; readonly bool demo; readonly Func<string, OfficialInstall> resolveSettings; readonly Func<Point?> trayLocation; readonly string storageProblem;
+        PrivateStore store; Settings settings; string storageProblem;
+        readonly bool demo; readonly Func<string, OfficialInstall> resolveSettings; readonly Func<Point?> trayLocation;
+        internal Func<StartupStorage> RepairStorage { private get; set; }
         readonly StackPanel cards; readonly TextBlock status, recent, count, lastRefresh;
         readonly Func<Profile, int, Snapshot> readSnapshot;
         readonly FrameworkElement actions; readonly Button refresh;
@@ -91,6 +93,7 @@ namespace DesktopAccounts {
         readonly Dictionary<string, DateTime> queried = new Dictionary<string, DateTime>();
         Forms.NotifyIcon tray; bool busy, exiting, pickerOpen, maintenanceActive; DateTime hiddenAt; Point? trayAnchor;
         readonly Func<bool, Task<HistoryOrganizationResult>> previewOrganization;
+        internal Func<Task<bool>> PreviewCloseClients { private get; set; }
         readonly DispatcherTimer quotaTimer = new DispatcherTimer(DispatcherPriority.Background);
         readonly DispatcherTimer placementTimer = new DispatcherTimer(DispatcherPriority.Loaded); int placementAttempts;
         readonly QuotaRefreshRunner quotaRunner; readonly bool syntheticRefresh; bool executableRefreshPending;
@@ -116,6 +119,7 @@ namespace DesktopAccounts {
             ((Button)Window.FindName("Add")).Click += async delegate { await Add(); };
             refresh.Click += async delegate { await RefreshAll(); };
             ((Button)Window.FindName("OpenCurrent")).Click += async delegate { await OpenCurrent(); };
+            ((Button)Window.FindName("CloseClients")).Click += async delegate { await CloseClients(); };
             ((Button)Window.FindName("Settings")).Click += async delegate { await Manage(); };
             ((Button)Window.FindName("OrganizeHistory")).Click += async delegate { await OrganizeHistory(); };
             ((Button)Window.FindName("StorageNotice")).Click += async delegate { if (!busy && ActivePage == null) await ShowPageAsync(CreateStorageDialog()); };
@@ -159,8 +163,9 @@ namespace DesktopAccounts {
                 var link = new System.Windows.Documents.Hyperlink(new System.Windows.Documents.Run(label)) { NavigateUri = new Uri(ProjectLinks.Address(kind)), ToolTip = ProjectLinks.Address(kind), Foreground = Color("#7890B2") };
                 var target = kind; link.RequestNavigate += delegate(object sender, System.Windows.Navigation.RequestNavigateEventArgs e) { if (!demo) try { ProjectLinks.Open(target); } catch { Say(text["linkFailed"]); } e.Handled = true; }; links.Inlines.Add(link);
             }
-            var names = new[] { "Add", "RefreshAll", "OpenCurrent", "OrganizeHistory", "Settings", "Exit" }; var keys = new[] { "add", "refresh", "openChatGPT", "organizeHistory", "settings", "exit" }; var icons = new[] { "＋", "↻", "↗", "⇄", "⚙", "⏻" };
+            var names = new[] { "Add", "RefreshAll", "OpenCurrent", "CloseClients", "OrganizeHistory", "Settings", "Exit" }; var keys = new[] { "add", "refresh", "openChatGPT", "closeClients", "organizeHistory", "settings", "exit" }; var icons = new[] { "＋", "↻", "↗", "⊘", "⇄", "⚙", "⏻" };
             for (int i = 0; i < names.Length; i++) ((Button)Window.FindName(names[i])).Content = icons[i] + "  " + text[keys[i]];
+            ((Button)Window.FindName("CloseClients")).ToolTip = text["closeAllHint"];
             ((Button)Window.FindName("Hide")).ToolTip = text["hide"]; System.Windows.Automation.AutomationProperties.SetName((Button)Window.FindName("Hide"), text["hide"]); if (tray != null) tray.Text = text["panel"];
         }
         public void HandleTrayClick(Forms.MouseButtons button) { var point = Forms.Cursor.Position; HandleTrayClick(button, new Point(point.X, point.Y)); }
@@ -191,9 +196,49 @@ namespace DesktopAccounts {
         bool HistoryPending() { return store != null && CompleteHistorySharing.Pending(store); }
         public DialogShell CreateStorageDialog() {
             var shell = Page(text["storageTitle"], text[storageProblem ?? "storageUnavailable"]);
+            var repair = RepairStorage;
             shell.Body.Children.Add(Label(text[store == null ? "storageNoWrites" : "storageRecovery"], 12, "#66748A"));
-            shell.Body.Children.Add(Label(text["storageOriginalKept"], 11, "#8A96A9"));
-            var done = Button(shell.View, "back", "PrimaryButton"); done.Click += delegate { shell.Complete(true); }; shell.Footer.Children.Add(done); return shell;
+            shell.Body.Children.Add(Label(text[repair == null ? "storageOriginalKept" : "storageRepairHint"], 12, "#66748A"));
+            var back = Button(shell.View, "back", repair == null ? "PrimaryButton" : "QuietButton");
+            back.Click += delegate { shell.Complete(true); };
+            shell.Footer.Children.Add(back);
+            if (repair == null) return shell;
+
+            back.Margin = new Thickness(0, 0, 8, 0);
+            var fix = Button(shell.View, "storageRepair", "PrimaryButton");
+            fix.Name = "RepairStoragePermissions";
+            shell.Footer.Children.Add(fix);
+            fix.Click += async delegate {
+                if (busy || ActivePage != shell) return;
+                shell.IsBusy = maintenanceActive = true;
+                back.IsEnabled = fix.IsEnabled = false;
+                fix.Content = text["working"];
+                shell.ShowError(null);
+                SetBusy(true);
+                try {
+                    await StopRefresh();
+                    var original = await Task.Run(repair);
+                    store = original.Store;
+                    settings = original.Settings;
+                    storageProblem = null;
+                    RepairStorage = null;
+                    queried.Clear();
+                    text = new UiText(settings.Language);
+                    ApplyLanguage();
+                    ConfigureQuotaTimer();
+                    Say(text["storageRepaired"]);
+                    shell.IsBusy = false;
+                    shell.Complete(true);
+                } catch {
+                    shell.ShowError(text["storageRepairFailed"]);
+                } finally {
+                    shell.IsBusy = maintenanceActive = false;
+                    back.IsEnabled = fix.IsEnabled = true;
+                    fix.Content = text["storageRepair"];
+                    SetBusy(false);
+                }
+            };
+            return shell;
         }
         void SetBusy(bool value) { busy = value; actions.IsEnabled = cards.IsEnabled = !value; refresh.IsEnabled = !value && !refreshing; refresh.Content = "↻  " + text[value || refreshing ? "working" : "refresh"]; if (!value) ResumeExecutableRefresh(); }
         void ConfigureQuotaTimer() { quotaTimer.Stop(); int minutes = QuotaRefreshPolicy.Normalize(settings.QuotaRefreshMinutes); if (!demo && minutes > 0) { quotaTimer.Interval = TimeSpan.FromMinutes(minutes); quotaTimer.Start(); } }
@@ -460,6 +505,31 @@ namespace DesktopAccounts {
             finally { refresh.IsEnabled = !busy; refresh.Content = "↻  " + text[busy ? "working" : "refresh"]; }
         }
         async Task OpenCurrent() { if (demo || busy) return; var profile = settings.Accounts.FirstOrDefault(x => x.Id == settings.LastId) ?? settings.Accounts.FirstOrDefault(); if (profile == null) { await Add(); return; } await WakeAccount(profile); }
+        async Task CloseClients() {
+            if (busy || exiting || ActivePage != null || (demo && PreviewCloseClients == null)) return;
+            maintenanceActive = true;
+            SetBusy(true);
+            Say(text["checking"]);
+            try {
+                await StopRefresh();
+                bool closed;
+                if (demo) closed = await PreviewCloseClients();
+                else {
+                    OfficialInstall official;
+                    try { official = await Task.Run(() => OfficialInstall.Find(settings)); }
+                    catch (IOException) { Say(text["appMissing"]); return; }
+                    closed = await Task.Run(() => {
+                        using (official.HoldVerifiedFiles())
+                            return ClientLifetime.StopAll(official, true, key => Window.Dispatcher.BeginInvoke(new Action(() => Say(text[key]))));
+                    });
+                }
+                Say(text[closed ? "closeClientsComplete" : "closeClientsFailed"]);
+            } catch (ClientProcessAccessException) { Say(text["clientProcessAccess"]); }
+            catch (OtherClientInstallationException) { Say(text["closeClientsOtherInstallation"]); }
+            catch (ClientShutdownUnsafeException) { Say(text["independentRequired"]); }
+            catch { Say(text["closeClientsFailed"]); }
+            finally { maintenanceActive = false; SetBusy(false); }
+        }
         async Task WakeAccount(Profile profile) {
             if (!demo && !NeedStore()) return;
             if (!demo && HistoryPending()) { Say(text["historyRecoveryNeeded"]); return; }

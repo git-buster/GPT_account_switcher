@@ -1,6 +1,6 @@
 # GPT Switcher for Windows
 
-Author: **git-buster** · Version: **0.6.24** · MIT License
+Author: **git-buster** · Version: **0.6.26** · MIT License
 
 [Project](https://github.com/git-buster/GPT_account_switcher) · [Feedback](https://github.com/git-buster/GPT_account_switcher/issues/new)
 
@@ -13,7 +13,7 @@ A compact Windows tray panel for opening and restoring multiple official ChatGPT
 ## Install or run
 
 - **Portable:** extract the ZIP, then run **ChatGPTAccountSwitcher.exe**. Keep the accompanying configuration file beside it.
-- **Installer:** run **ChatGPTDesktopSwitcher-Setup.msi**. It installs for the current Windows user and creates desktop and Start menu shortcuts. Windows startup is optional and initially off.
+- **Installer:** run **ChatGPTDesktopSwitcher-0.6.26-Setup.msi**. It installs for the current Windows user and creates desktop and Start menu shortcuts. Windows startup is optional and initially off.
 - Quit an already-running switcher before updating or opening another copy. Re-launching an EXE otherwise activates the copy already running.
 
 Requires Windows 10/11, .NET Framework 4.8 and one complete supported official ChatGPT/Codex desktop installation. Shared local history needs a local disk supporting directory junctions, normally NTFS. Additional accounts do not require additional official client installations.
@@ -22,6 +22,7 @@ Requires Windows 10/11, .NET Framework 4.8 and one complete supported official C
 
 - Add and name multiple accounts, then sign in through each account's official window.
 - Click an account to restore its window. For an unopened account, choose to keep existing clients open or explicitly close them first.
+- Choose **Close all GPT apps** to close all instances of the verified official ChatGPT/Codex installation and its verified helper processes in the current Windows session. Active tasks are interrupted and the switcher stays open.
 - View the plan, remaining Work/Codex usage and reset times returned by the official helper. These snapshots do not cover every ChatGPT feature's allowance.
 - Refresh on an EXE launch, including re-launching it while already running. Tray-panel opens do not refresh. Optional intervals: 5, 10 or 30 minutes; 1 or 2 hours; Never. The last successful refresh time appears at the lower right.
 - Save or manually select the complete official client path, including supported desktop shortcuts. **If opening fails after an update or move, use Accounts and settings → Auto detect → Save settings.**
@@ -48,7 +49,7 @@ From the source package, run in Windows PowerShell:
 & ./dist/SwitcherChecks.exe --self-test ./test-output
 ./validate-source.ps1
 ./build-installer.ps1
-python ./validate-installer.py ./release/ChatGPTDesktopSwitcher-0.6.24-Setup.msi --isolated-install
+python ./validate-installer.py ./release/ChatGPTDesktopSwitcher-0.6.26-Setup.msi --isolated-install
 ./package-desktop.ps1
 ```
 
@@ -62,8 +63,8 @@ The MSI keeps its matching original installer locally for maintenance. If Window
 
 ## Recovery and uninstall
 
-The panel opens even when original account settings are unavailable. Recovery mode explains the cause and, when possible, offers a separate private workspace for new sign-ins; history organization is disabled until original access is restored. Restart the current version after fixing access. Administrator mode does not repair an incompatible settings format.
+The panel opens even when original account settings are unavailable. Click the recovery notice to see the cause. If the notice offers **Repair permissions**, click it to remove the extra Codex sandbox read permission and reload the original accounts. For other access problems, restart the switcher after restoring access. A separate recovery workspace may be available for new sign-ins.
 
 The MSI adds **Uninstall GPT Switcher** to the Start menu. Windows Apps settings also supports uninstall. Installed program files, guides, shortcuts and the switcher’s own startup entry are removed; official clients, sign-ins and working history are retained. Wait for any organization to finish first.
 
-Version 0.6.24 keeps shutdown of verified runtime-cache helpers, translates both closing stages, and wraps full error tooltips in every supported language. Missing installer files and shortcuts can still be restored with Reinstall or Repair.
+Missing installer files and shortcuts can be restored with Reinstall or Repair.

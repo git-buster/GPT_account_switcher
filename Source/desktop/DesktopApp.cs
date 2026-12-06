@@ -29,8 +29,8 @@ using Forms = System.Windows.Forms;
 [assembly: AssemblyProduct("GPT Switcher")]
 [assembly: AssemblyCompany("git-buster")]
 [assembly: AssemblyCopyright("Copyright git-buster")]
-[assembly: AssemblyVersion("0.6.24.0")]
-[assembly: AssemblyFileVersion("0.6.24.0")]
+[assembly: AssemblyVersion("0.6.26.0")]
+[assembly: AssemblyFileVersion("0.6.26.0")]
 
 namespace DesktopAccounts {
     public sealed class Profile {
@@ -136,10 +136,54 @@ namespace DesktopAccounts {
         }
         public Settings Load() {
             string file = Path.Combine(Root, "accounts.dat");
-            if (File.Exists(file)) { var s = Decode<Settings>(file); Safe.Validate(s); return s; }
+            if (File.Exists(file)) return ReadSettings(CheckFile(file));
             var fresh = new Settings(); fresh.Accounts.Add(new Profile { Id = "Default", Name = new UiText("en")["defaultAccount"] });
             if (Directory.Exists(Path.Combine(Root, "A", "desktop")) && Directory.Exists(Path.Combine(Root, "A", "codex"))) fresh.Accounts.Add(new Profile { Id = "A", Name = new UiText("en").F("accountName", 2) });
             Save(fresh); return fresh;
+        }
+        static Settings ReadSettings(string file) {
+            var settings = DecodeFile<Settings>(file, 1048576);
+            Safe.Validate(settings);
+            return settings;
+        }
+        static FileSystemAccessRule SandboxReadGrant(DirectorySecurity security, SecurityIdentifier user, SecurityIdentifier sandboxGroup) {
+            if (!security.AreAccessRulesProtected || !user.Equals(security.GetOwner(typeof(SecurityIdentifier)))) return null;
+            var rules = security.GetAccessRules(true, true, typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>().ToArray();
+            var system = new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null);
+            if (rules.Length != 3 || !rules.Any(r => r.IdentityReference.Equals(user) && r.AccessControlType == AccessControlType.Allow && r.FileSystemRights == FileSystemRights.FullControl)
+                || !rules.Any(r => r.IdentityReference.Equals(system) && r.AccessControlType == AccessControlType.Allow && r.FileSystemRights == FileSystemRights.FullControl)) return null;
+            return rules.SingleOrDefault(r => r.IdentityReference.Equals(sandboxGroup) && !r.IsInherited && r.AccessControlType == AccessControlType.Allow
+                && r.FileSystemRights == (FileSystemRights.ReadAndExecute | FileSystemRights.Synchronize)
+                && r.InheritanceFlags == (InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit) && r.PropagationFlags == PropagationFlags.None);
+        }
+        internal static Func<StartupStorage> FindSandboxRepair(string root, SecurityIdentifier sandboxGroup) {
+            try {
+                var directory = new DirectoryInfo(root);
+                string marker = Path.Combine(directory.FullName, ".switcher-root");
+                string file = Path.Combine(directory.FullName, "accounts.dat");
+                Safe.PlainPath(file); Safe.PlainPath(marker);
+                if (!directory.Exists || !File.Exists(file) || !File.Exists(marker) || File.ReadAllText(marker) != Marker) return null;
+                var user = WindowsIdentity.GetCurrent().User;
+                var group = sandboxGroup ?? (SecurityIdentifier)new NTAccount(Environment.MachineName, "CodexSandboxUsers").Translate(typeof(SecurityIdentifier));
+                var sections = AccessControlSections.Access | AccessControlSections.Owner;
+                if (SandboxReadGrant(directory.GetAccessControl(sections), user, group) == null) return null;
+                return delegate {
+                    Safe.PlainPath(file); Safe.PlainPath(marker);
+                    if (File.ReadAllText(marker) != Marker) throw new IOException();
+                    ReadSettings(file);
+                    var security = directory.GetAccessControl(sections);
+                    var grant = SandboxReadGrant(security, user, group);
+                    if (grant != null) {
+                        security.RemoveAccessRuleSpecific(grant);
+                        directory.SetAccessControl(security);
+                    }
+                    var original = new PrivateStore(directory.FullName);
+                    return new StartupStorage { Store = original, Settings = ReadSettings(original.CheckFile(file)) };
+                };
+            } catch (IOException) { return null; }
+            catch (UnauthorizedAccessException) { return null; }
+            catch (IdentityNotMappedException) { return null; }
+            catch (System.Security.SecurityException) { return null; }
         }
         public void Save(Settings s) { Safe.Validate(s); Encode(Path.Combine(Root, "accounts.dat"), s); }
         public string DirectoryFor(Profile p) {
@@ -169,8 +213,9 @@ namespace DesktopAccounts {
         }
         public T Decode<T>(string file) { return DecodeSized<T>(file, 1048576); }
         public T DecodeHistoryJournal<T>(string file) { return DecodeSized<T>(file, 67108864); }
-        T DecodeSized<T>(string file, int limit) {
-            file = CheckFile(file); if (new FileInfo(file).Length > limit) throw new IOException();
+        T DecodeSized<T>(string file, int limit) { return DecodeFile<T>(CheckFile(file), limit); }
+        static T DecodeFile<T>(string file, int limit) {
+            if (new FileInfo(file).Length > limit) throw new IOException();
             byte[] plain = ProtectedData.Unprotect(File.ReadAllBytes(file), null, DataProtectionScope.CurrentUser);
             try { var serializer = Safe.Json(); serializer.MaxJsonLength = limit; return serializer.Deserialize<T>(Encoding.UTF8.GetString(plain)); } finally { Array.Clear(plain, 0, plain.Length); }
         }
@@ -188,6 +233,7 @@ namespace DesktopAccounts {
         public PrivateStore Store;
         public Settings Settings;
         public string Problem;
+        internal Func<StartupStorage> Repair;
         public static string Describe(Exception error) {
             while (error.InnerException != null) error = error.InnerException;
             if (error is UnauthorizedAccessException || error is System.Security.SecurityException) return "storagePermission";
@@ -196,10 +242,13 @@ namespace DesktopAccounts {
             return "storageUnavailable";
         }
         public static Settings Fresh() { var value = new Settings(); value.Accounts.Add(new Profile { Id = "Default", Name = new UiText("en")["defaultAccount"] }); return value; }
-        public static StartupStorage Open(string primary, string recovery) {
+        public static StartupStorage Open(string primary, string recovery) { return Open(primary, recovery, null); }
+        internal static StartupStorage Open(string primary, string recovery, SecurityIdentifier sandboxGroup) {
             try { var original = new PrivateStore(primary); return new StartupStorage { Store = original, Settings = original.Load() }; }
             catch (Exception error) {
                 var result = new StartupStorage { Problem = Describe(error) };
+                result.Repair = PrivateStore.FindSandboxRepair(primary, sandboxGroup);
+                if (result.Repair != null) result.Problem = "storageSandboxGrant";
                 try {
                     if (String.Equals(Path.GetFullPath(primary), Path.GetFullPath(recovery), StringComparison.OrdinalIgnoreCase)) throw new IOException();
                     result.Store = new PrivateStore(recovery); result.Settings = result.Store.Load();
@@ -501,7 +550,7 @@ namespace DesktopAccounts {
                 }
                 try {
                     var storage = StartupStorage.Open(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".chatgpt-work-switcher"), Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GPTSwitcher", "RecoveryData"));
-                    var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown }; var dashboard = new Dashboard(storage.Store, storage.Settings, false, storageProblem: storage.Problem);
+                    var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown }; var dashboard = new Dashboard(storage.Store, storage.Settings, false, storageProblem: storage.Problem) { RepairStorage = storage.Repair };
                     using (var exitSignal = new EventWaitHandle(false, EventResetMode.AutoReset, "Local\\ChatGPTDesktopAccountPanel.Exit." + who))
                     using (var runtime = SwitcherRuntime.Publish()) {
                         var thread = new Thread(new ThreadStart(delegate { try { while (!app.Dispatcher.HasShutdownStarted) { int selected = WaitHandle.WaitAny(new WaitHandle[] { signal, exitSignal }); if (!app.Dispatcher.HasShutdownStarted) app.Dispatcher.BeginInvoke(new Action(selected == 0 ? (Action)dashboard.OpenFromExecutable : dashboard.ExitFromInstaller)); } } catch (ObjectDisposedException) { } })) { IsBackground = true }; thread.Start();

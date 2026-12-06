@@ -1,6 +1,6 @@
 # Public source package
 
-Version: 0.6.24
+Version: 0.6.26
 Author: git-buster
 
 Buildable source, guides and interface illustrations.
